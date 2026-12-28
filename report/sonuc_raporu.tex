@@ -1,0 +1,201 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+  \usepackage[turkish,shorthands=off]{babel}
+\else
+  \usepackage{fontspec}
+  \usepackage{polyglossia}
+  \setmainlanguage{turkish}
+  \setmainfont{Latin Modern Roman}
+\fi
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{setspace}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{csquotes}
+\usepackage[backend=biber,style=apa]{biblatex}
+\addbibresource{references.bib}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black}
+\onehalfspacing
+\setlist[itemize]{noitemsep,topsep=3pt}
+\setlength{\headheight}{15pt}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{Sonuç Raporu}
+\rhead{Görüntü İşleme ve Makine Öğrenmesi}
+\cfoot{\thepage}
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{1.2cm}
+{\Large \textbf{OSTİM TEKNİK ÜNİVERSİTESİ}}\\[0.4cm]
+{\large Yapay Zeka Mühendisliği Bölümü}\\[2cm]
+{\LARGE \textbf{PROJE SONUÇ RAPORU}}\\[1cm]
+{\Large \textbf{Görüntü İşleme ve Makine Öğrenmesi ile}}\\[0.2cm]
+{\Large \textbf{Finansal Grafiklerde Görsel Desen Sınıflandırma}}\\[2cm]
+\begin{tabular}{rl}
+\textbf{Öğrenciler:} & Mohammed R. N. Abuouda —  \\
+& Muhammed Rıza Elmuhammed —  \\
+& Hasan Oso —  \\
+\textbf{Sınıf:} & 3. Sınıf \\
+\textbf{Danışman:} & Dr. Ramin Abbaszadi \\
+\textbf{Tarih:} & Aralık 2026
+\end{tabular}
+\vfill
+\textit{Bu çalışma finansal fiyat tahmini veya yatırım tavsiyesi değil, görsel desen sınıflandırma çalışmasıdır.}
+\end{titlepage}
+
+\section{Özet}
+Bu çalışmada mum grafiklerindeki İkili Tepe, Baş ve Omuzlar ve Yükselen Üçgen desenleri ile ``Desensiz'' sınıfı, yalnızca görüntü kullanılarak sınıflandırılmıştır. Üç görüntü temsili (ham, işlenmiş, işlenmiş + HOG) ile üç sınıflandırıcı (KNN, SVM, Rastgele Orman) birleştirilerek dokuz deney yapılmıştır. Zamana göre ayrılmış test kümesinde en yüksek sonuç HOG + Rastgele Orman ile elde edilmiştir (macro-F1 = 0{,}683; doğruluk = 0{,}727). HOG üç modelde de ham görüntüye göre daha yüksek sonuç vermiştir. Eşikleme ve morfolojik kapama ise tek başına tutarlı bir iyileşme sağlamamıştır.
+
+\section{Veri Seti}
+\subsection{Kaynak ve Kapsam}
+OHLCV verileri Yahoo Finance üzerinden \texttt{yfinance} ile günlük ve saatlik olarak alınmıştır. Öneride ilk uygulama için tek enstrüman düşünülmüştü; ancak altın (\texttt{GC=F}) tek başına yalnızca 34 desen örneği üretmiştir. Bu nedenle aynı kurallar 11 enstrümana daha uygulanmıştır: gümüş, platin, bakır, ham petrol, doğal gaz, S\&P 500, Nasdaq-100, Dow Jones, EUR/USD, GBP/USD ve USD/JPY.
+
+Her örnek 60 mumluk bir penceredir ve \texttt{mplfinance} ile $224\times224$ piksel olarak; eksen, yazı ve hacim olmadan çizilmiştir. Mumlarının \%10'undan fazlasında yüksek ve düşük fiyat eşit olan pencereler eksik veri nedeniyle çıkarılmıştır.
+
+\subsection{Etiketleme Kuralları}
+Tepe ve dipler, iki yanındaki dörder mum içinde en uç değer olan noktalardır. ATR, 14 mumluk ortalama gerçek aralıktır; $h$ desenin yüksekliğidir.
+\begin{itemize}
+\item \textbf{İkili Tepe:} Aralarında 10--35 mum olan iki tepe; tepe farkı en çok $0{,}15h$; $h \geq 3$ ATR; öncesinde en az $h$ kadar yükseliş; ikinci tepeden sonra en geç 15 mum içinde boyun çizgisinin altında kapanış.
+\item \textbf{Baş ve Omuzlar:} 15--45 muma yayılan ardışık üç tepe; baş omuzlardan en az $0{,}2h$ yüksek; omuz farkı en çok $0{,}25h$; iki dip farkı en çok $0{,}35h$; $h \geq 3$ ATR; eğimli boyun çizgisinin altında kapanış.
+\item \textbf{Yükselen Üçgen:} 0{,}7 ATR toleransla aynı seviyede en az iki tepe; en az iki yükselen dip (toplam yükseliş en az 1{,}5 ATR); direnç ile ilk dip arasında en az 3 ATR; direncin üzerinde kapanış.
+\item \textbf{Desensiz:} Yukarıdaki kurallardan hiçbiriyle eşleşen bir olay içermeyen, birbiriyle örtüşmeyen pencereler. Sayı, en büyük desen sınıfının iki katı ile sınırlandırılmıştır.
+\end{itemize}
+Desen pencereleri kırılımdan 0--5 mum sonra biter. Aynı enstrüman ve zaman diliminde, önceki etiketli pencereyle yarıdan fazla örtüşen pencereler alınmamıştır.
+
+\begin{table}[H]
+\centering
+\caption{Sınıf dağılımı}
+\begin{tabular}{lrrr}
+\toprule
+Sınıf & Toplam & Eğitim & Test \\
+\midrule
+Desensiz & 516 & 386 & 126 \\
+Yükselen Üçgen & 258 & 200 & 58 \\
+İkili Tepe & 141 & 106 & 35 \\
+Baş ve Omuzlar & 98 & 67 & 30 \\
+\midrule
+Toplam & 1013 & 759 & 249 \\
+\bottomrule
+\end{tabular}
+
+\smallskip
+{\footnotesize Eğitim/test sınırını aşan 5 pencere her iki kümenin dışında bırakılmıştır. Eğitim kümesinde 400 saatlik ve 359 günlük, test kümesinde ise 242 saatlik ve yalnızca 7 günlük görüntü vardır.}
+\end{table}
+
+\section{Yöntem}
+\subsection{Görüntü Temsilleri}
+\begin{itemize}
+\item \textbf{Ham:} Gri tonlama, $128\times128$ boyutlandırma, $[0,1]$ normalizasyonu (16\,384 öznitelik).
+\item \textbf{İşlenmiş:} Gri tonlama, ters Otsu eşiklemesi \parencite{otsu1979threshold}, $3\times3$ morfolojik kapama, $128\times128$ boyutlandırma (16\,384 öznitelik). İnce fitilleri silme riski nedeniyle açma (opening) uygulanmamıştır.
+\item \textbf{HOG:} İşlenmiş görüntüden HOG \parencite{dalal2005histograms}; 9 yön, $16\times16$ hücre, $2\times2$ blok, L2-Hys (1\,764 öznitelik).
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{processing_steps.png}
+\caption{Bir örneğin işleme aşamaları}
+\end{figure}
+
+\subsection{Sınıflandırıcılar ve Parametre Araması}
+KNN \parencite{cover1967nearest} için $k\in\{3,5,9,15\}$ ve eşit/uzaklık ağırlığı; SVM \parencite{cortes1995support} için doğrusal ($C\in\{0{,}001;\,0{,}01;\,1\}$) ve RBF ($C\in\{1,10,100\}$) çekirdek; Rastgele Orman \parencite{breiman2001random} için 300 ağaç, en büyük derinlik $\{\text{sınırsız},12\}$ ve yaprakta en az örnek $\{1,3\}$ denenmiştir. KNN ve SVM öncesinde öznitelikler standartlaştırılmıştır. SVM ve Rastgele Orman'da sınıf ağırlıkları dengelenmiştir.
+
+\subsection{Veri Sızıntısının Önlenmesi}
+Veri sızıntısı finansal zaman serilerinde bilinen bir risktir \parencite{lopez2018advances}. Test kümesi zamana göre ayrılmıştır: eğitim pencereleri 2 Ocak 2026'dan önce biter, test pencereleri bu tarihten sonra başlar. Parametreler yalnızca eğitim verisinde, 5 katlı \texttt{Stratified\allowbreak GroupKFold} ile seçilmiştir; aynı takvim çeyreğinde biten örnekler aynı kattadır. Bu, önerideki stratified k-fold yönteminin grup kısıtlı biçimidir. Çeyrek sınırlarındaki komşu pencereler kısmen örtüşebildiği için çapraz doğrulama değerleri yaklaşık kabul edilmelidir.
+
+\section{Sonuçlar}
+\begin{table}[H]
+\centering
+\caption{Dokuz deneyin sonuçları (P, R ve F1 macro ortalamadır)}
+\footnotesize
+\begin{tabular}{llccccc}
+\toprule
+Girdi & Model & CV F1 (ort. $\pm$ std) & Doğruluk & P & R & Test F1 [\%95 GA] \\
+\midrule
+--- & Çoğunluk sınıfı & --- & 0{,}506 & --- & --- & 0{,}168 \\
+\midrule
+Ham & KNN & $0{,}327\pm0{,}026$ & 0{,}550 & 0{,}654 & 0{,}348 & 0{,}326 [0{,}27; 0{,}38] \\
+Ham & SVM & $0{,}544\pm0{,}038$ & 0{,}671 & 0{,}660 & 0{,}575 & 0{,}590 [0{,}51; 0{,}66] \\
+Ham & RO & $0{,}590\pm0{,}021$ & 0{,}655 & 0{,}613 & 0{,}654 & 0{,}627 [0{,}56; 0{,}69] \\
+\midrule
+İşlenmiş & KNN & $0{,}280\pm0{,}023$ & 0{,}530 & 0{,}521 & 0{,}305 & 0{,}278 [0{,}23; 0{,}33] \\
+İşlenmiş & SVM & $0{,}537\pm0{,}051$ & 0{,}695 & 0{,}691 & 0{,}596 & 0{,}609 [0{,}53; 0{,}68] \\
+İşlenmiş & RO & $0{,}587\pm0{,}037$ & 0{,}655 & 0{,}597 & 0{,}607 & 0{,}601 [0{,}53; 0{,}67] \\
+\midrule
+HOG & KNN & $0{,}584\pm0{,}047$ & 0{,}663 & 0{,}620 & 0{,}613 & 0{,}607 [0{,}53; 0{,}67] \\
+HOG & SVM & $0{,}659\pm0{,}033$ & 0{,}723 & 0{,}706 & 0{,}670 & 0{,}670 [0{,}59; 0{,}73] \\
+HOG & RO & $0{,}692\pm0{,}042$ & 0{,}727 & 0{,}686 & 0{,}693 & \textbf{0{,}683} [0{,}61; 0{,}75] \\
+\bottomrule
+\end{tabular}
+
+\smallskip
+{\footnotesize RO: Rastgele Orman. GA: test örnekleri üzerinde 2000 tekrarlı bootstrap güven aralığı.}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Test kümesinde sınıf bazlı F1 skorları}
+\begin{tabular}{llcccc}
+\toprule
+Girdi & Model & Üçgen & İkili Tepe & Baş-Omuz & Desensiz \\
+\midrule
+Ham & KNN & 0{,}52 & 0{,}06 & 0{,}06 & 0{,}66 \\
+Ham & SVM & 0{,}74 & 0{,}51 & 0{,}39 & 0{,}73 \\
+Ham & RO & 0{,}76 & 0{,}58 & 0{,}51 & 0{,}66 \\
+İşlenmiş & KNN & 0{,}34 & 0{,}11 & 0{,}00 & 0{,}67 \\
+İşlenmiş & SVM & 0{,}77 & 0{,}51 & 0{,}40 & 0{,}75 \\
+İşlenmiş & RO & 0{,}76 & 0{,}46 & 0{,}48 & 0{,}70 \\
+HOG & KNN & 0{,}71 & 0{,}56 & 0{,}45 & 0{,}71 \\
+HOG & SVM & 0{,}76 & 0{,}67 & 0{,}49 & 0{,}76 \\
+HOG & RO & 0{,}81 & 0{,}62 & 0{,}54 & 0{,}76 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{confusion_matrices.png}
+\caption{Dokuz deneyin karışıklık matrisleri}
+\end{figure}
+
+\section{Tartışma}
+\subsection{Görüntü işleme performansı artırıyor mu?}
+Eşikleme ve kapama için cevap bu veri setinde olumlu değildir. Ham görüntüye göre macro-F1, SVM'de 0{,}590'dan 0{,}609'a çıkmış; KNN'de 0{,}326'dan 0{,}278'e, Rastgele Orman'da 0{,}627'den 0{,}601'e düşmüştür. Olası bir açıklama, programla çizilen grafiklerin zaten temiz olması ve giderilecek gürültü bulunmamasıdır. Ayrıca ikilileştirme, yükselen ve düşen mumları ayıran ton farkını ortadan kaldırmaktadır. Bu açıklamalar ayrı bir deneyle sınanmamıştır.
+
+HOG eklendiğinde üç modelde de ham görüntüye göre artış görülmüştür: KNN'de 0{,}281, SVM'de 0{,}080, Rastgele Orman'da 0{,}056 puan. KNN'deki fark belirgindir. SVM ve Rastgele Orman'da güven aralıkları örtüştüğü ve eşleştirilmiş bir anlamlılık testi yapılmadığı için kesin üstünlük iddia edilmemektedir.
+
+\subsection{Hangi model daha dengeli?}
+HOG öznitelikleriyle en dengeli model Rastgele Orman'dır; hem çapraz doğrulamada hem testte en yüksek macro-F1 değerini vermiştir. SVM ona yakındır ve İkili Tepe sınıfında daha iyidir. Baş ve Omuzlar en zor sınıftır: hiçbir modelde recall 0{,}50'yi geçmemiş, örnekler çoğunlukla ``Desensiz'' ve İkili Tepe ile karışmıştır. Bu sınıf aynı zamanda en az örneğe sahiptir.
+
+\subsection{Kararlılık ve etiket güvenilirliği}
+Enstrüman ve zaman dilimine göre kararlılık (3. araştırma sorusu) ayrı bir deneyle ölçülmemiştir. Altın test alt kümesi yalnızca 17 örnek içerdiğinden macro-F1 değerleri (0{,}32--0{,}86) güvenilir değildir. Etiketlerin manuel uzman kontrolü (4. araştırma sorusu) henüz yapılmamıştır; bunun için her sınıftan 12 örnek içeren bir kontrol listesi hazırlanmıştır.
+
+\section{Sınırlılıklar}
+\begin{itemize}
+\item Model, uzman görüşünü değil, kural tabanlı etiketleyiciyi taklit etmeyi öğrenmektedir.
+\item Desen pencereleri kırılımla bittiği için model, desenin biçimi yerine son mumların yönünden de yararlanmış olabilir.
+\item Test dönemi yalnızca 2026 yılını kapsamaktadır. 249 test görüntüsünün 242’si saatlik olduğundan sonuçlar günlük grafikler için genellenemez.
+\item Aynı döneme ait enstrümanlar ilişkili olduğundan örnekler tam bağımsız değildir; güven aralıkları olduğundan dar olabilir.
+\item Öneride ``gerekirse'' olarak belirtilen tamamlayıcı geometrik öznitelikler kullanılmamıştır.
+\end{itemize}
+
+\section{Sonuç}
+Ham veriden görüntü üretimi, kural tabanlı etiketleme ve dokuz deneyden oluşan tekrarlanabilir bir boru hattı kurulmuştur. En iyi sonuç HOG + Rastgele Orman ile 0{,}683 macro-F1 olup çoğunluk sınıfı tahmininin (0{,}168) belirgin biçimde üzerindedir. Çalışma, öznitelik çıkarımının yarar sağladığını, buna karşılık temiz grafiklerde eşikleme ve morfolojinin tek başına yeterli olmadığını göstermektedir. Sonraki adımlar manuel etiket kontrolü, kırılım mumları çıkarılmış pencerelerle yeni bir deney ve enstrümanlar arası genelleme testidir.
+
+\printbibliography
+\end{document}
