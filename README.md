@@ -1,32 +1,65 @@
-# Candlestick Chart Pattern Classification
+# تصنيف أنماط الشارت من الصور (Görüntü İşleme + Makine Öğrenmesi)
 
-> **Status: in progress.** This repository documents the planned pipeline from my project proposal. Code and results will be added as the work progresses.
+هذا المشروع تصنيف بصري للأنماط، وليس تنبؤاً بالسعر ولا نصيحة استثمارية.
 
-Classifying geometric patterns in financial candlestick charts with image processing and classical machine learning. The study is about **visual pattern recognition, not price prediction or investment advice**.
+## التشغيل (PowerShell)
 
-## Idea
-Generate standardized candlestick chart images from OHLCV market data, clean them with image-processing steps, extract features, and compare classical classifiers. A key question is how much the image-processing stage actually improves classification over raw images.
+```powershell
+python -m venv .venv
+```
+```powershell
+.\.venv\Scripts\python -m pip install -r requirements.txt
+```
+```powershell
+.\.venv\Scripts\python download_data.py
+```
+```powershell
+.\.venv\Scripts\python build_dataset.py
+```
+```powershell
+.\.venv\Scripts\python experiments.py
+```
 
-## Planned pipeline
-1. **Data:** historical OHLCV series (e.g. via `yfinance`) cut into sliding windows
-2. **Chart generation:** fixed-size candlestick images (e.g. with `mplfinance`)
-3. **Labeling:** rule-based, reproducible geometric labeling of the price series, with a manual spot-check sample to measure label reliability
-4. **Image processing:** grayscale conversion, thresholding / color masking, erosion and dilation (opening / closing), resizing and normalization
-5. **Features:** HOG descriptors plus simple geometric features if needed
-6. **Models:** KNN, SVM (linear and RBF) and Random Forest
-7. **Evaluation:** accuracy, macro-F1, precision, recall, confusion matrices and per-class metrics
+`download_data.py` يكتب فوق ملفات `data/`، وبيانات Yahoo تتغير مع الوقت.
+لإعادة نفس الأرقام أدناه لا تشغّله، واستخدم الملفات المحفوظة.
 
-## Planned classes
-Double Top · Head and Shoulders · Ascending Triangle · No pattern / Other
+## البيانات
 
-## Experiment design
-- **Ablation study:** raw grayscale features vs. features from thresholded and morphologically filtered images
-- **Leakage control:** train/test split by time blocks or group IDs so overlapping windows never fall on both sides
-- **Model selection:** stratified k-fold cross-validation on the training portion only; the test set stays untouched until the end
-- **Robustness:** performance across chart scales, instruments and time frames
+- 12 أصل (ذهب، فضة، بلاتين، نحاس، نفط، غاز، 3 مؤشرات، 3 أزواج عملات)، يومي وساعي.
+  الذهب وحده أعطى 34 عينة أنماط فقط، لذلك أضيفت الأصول الأخرى.
+- كل صورة 60 شمعة، 224×224، بدون محاور أو نص أو حجم تداول.
+- 1013 صورة: بدون نمط 516، مثلث صاعد 258، قمة مزدوجة 141، رأس وكتفين 98.
+- التوسيم آلي بقواعد هندسية (`build_dataset.py`)، ويشترط كسر خط العنق أو المقاومة.
 
-## Planned tech stack
-Python · yfinance · mplfinance · OpenCV / scikit-image · scikit-learn · NumPy · Matplotlib
+## منع تسرب البيانات
 
-## Author
-Mohammad Abu Odeh · [GitHub](https://github.com/Mohad49)
+- تقسيم زمني: التدريب ينتهي قبل 2026-01-02 (759 صورة) والاختبار يبدأ بعده (249). النوافذ العابرة للحد محذوفة.
+- اختيار المعاملات على التدريب فقط: StratifiedGroupKFold، ونفس الربع السنوي لا يتوزع على طيتين.
+  (نوافذ متجاورة على حدود الأرباع قد تتداخل جزئياً، لذلك قيمة CV تقريبية.)
+
+## النتائج (macro-F1 على الاختبار)
+
+| المدخل | KNN | SVM | Random Forest |
+|---|---|---|---|
+| صور خام | 0.33 | 0.59 | 0.63 |
+| بعد المعالجة | 0.28 | 0.61 | 0.60 |
+| معالجة + HOG | 0.61 | 0.67 | **0.68** |
+
+خط الأساس (دائماً "بدون نمط"): 0.17.
+
+## ماذا تعني
+
+- **HOG يحسّن النتيجة** مع الموديلات الثلاثة. الأثر كبير وواضح مع KNN، وصغير مع SVM وRF
+  (فترات الثقة 95% متداخلة، انظر `results/results.csv`).
+- **المعالجة وحدها (threshold + closing) لم تُظهر تحسناً:** أفضل قليلاً مع SVM، أسوأ مع KNN وRF.
+  الصور أصلاً نظيفة، فلا يوجد ضجيج تزيله. يُكتب هذا في التقرير كما هو.
+- رأس وكتفين هو أضعف صنف (recall لا يتجاوز 0.50)، وعيناته الأقل.
+
+## القيود
+
+- الوسوم لم تُراجع يدوياً بعد. عبّئ عمود `reviewer_verdict` في `results/label_check.csv`
+  مستعيناً بـ `results/label_check.png` (سؤال البحث 4).
+- الموديل يتعلم تقليد قواعد التوسيم، لا "رأي خبير".
+- اتجاه الكسر في آخر الصورة (هبوط للقمة المزدوجة والرأس والكتفين، صعود للمثلث) قد يساعد الموديل أكثر من شكل النمط.
+- الاختبار يغطي سنة 2026 فقط. نتيجة الذهب وحده (`gold_test_macro_f1`) مبنية على 17 صورة ولا يُعتمد عليها.
+- سؤال البحث 3 (تغير الأصل والإطار الزمني) لم يُختبر بشكل منفصل.
